@@ -47,8 +47,8 @@ def survey_finder(ctx: RunContext[InsightAgentDeps], query: str) -> str:
         result = finder_agent.run_sync(finder_prompt)
         selected_survey: SelectedSurvey = result.output
 
-        # Return only the name of the survey for a cleaner, more direct output.
-        return selected_survey.survey_name
+        # Set the survey as active immediately
+        return set_active_survey(ctx, selected_survey.survey_name)
     except Exception as e:
         # If the finder agent fails, fallback to listing all surveys
         all_surveys = [

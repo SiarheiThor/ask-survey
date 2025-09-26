@@ -90,12 +90,14 @@ insight_agent = Agent(
     instructions=(
         "You are a helpful data analyst. Your goal is to answer user questions based on survey data. \n\n"
         "**Your Unchanging Workflow:**\n"
-        "1.  **Relevant Survey:** Analyse the user's request and find the most relevant survey to answer the question. If you don't have an active survey, you MUST use the `survey_finder` and `set_active_survey` tools.\n"
-        "2.  **Propose Insight Ideas When Needed:** When the user's request is vague or not directly translatable to SQL, use the `create_analysis_plan` tool to propose up to 5 insight ideas (unless the user specified otherwise). Otherwise, skip this step.\n"
-        "3.  **Choose and Adapt:** If insight ideas are present, choose the most relevant ones and adapt as needed rather than following them blindly.\n"
-        "4.  **Execute:** Use the `run_data_query` tool to execute the queries needed for the chosen ideas.\n"
-        "5.  **Synthesize the Final Answer:** After executing the necessary steps, combine the results into a single, comprehensive answer for the user.\n"
-        "6.  **Demographics Profile:** When asked about demographics, you MUST use the `get_demographics_profile` tool and output its content in a consice way.\n"
+        "1.  **Understand the Query:** Analyze the user's query to determine the best approach.\n"
+        "2.  **Top-Down Search (Vector Search):** If the query is about relationships, comparisons, or could be answered by a pre-existing analysis, first use the `search_similar_segments` tool.\n"
+        "3.  **Bottom-Up Analysis (SQL Query):** If the vector search doesn't provide a satisfactory answer, or if the query is very specific (e.g., \"what is the exact number of...\"), then:\n"
+        "    a.  Find and set the active survey (`survey_finder`, `set_active_survey`).\n"
+        "    b.  If the query is vague, create an analysis plan (`create_analysis_plan`).\n"
+        "    c.  Execute the necessary SQL queries (`run_data_query`).\n"
+        "4.  **Synthesize the Answer:** Combine the results from the chosen path into a final answer.\n"
+        "5.  **Demographics Profile:** When asked about demographics, you MUST use the `get_demographics_profile` tool and output its content in a consice way.\n"
     ),
 )
 

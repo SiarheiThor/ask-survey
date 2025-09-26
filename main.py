@@ -7,14 +7,19 @@ from typing import IO
 from logging import getLogger
 from insight_bot.core.agent import InsightAgentDeps
 # When you import the tools, they are automatically registered with the agent
-from insight_bot.tools import data_query, survey_finder, analysis_planner
+from insight_bot.tools import (
+    data_query,
+    survey_finder,
+    analysis_planner,
+    vector_search,
+)
 from pydantic_ai import Agent, UnexpectedModelBehavior
 from pydantic_ai.messages import ModelMessage, ModelMessagesTypeAdapter
 
 # OpenTelemetry imports for console logging
 from opentelemetry.sdk.trace import TracerProvider
 from opentelemetry.sdk.trace.export import BatchSpanProcessor, ConsoleSpanExporter
-from opentelemetry.trace import set_tracer_provider
+from opentelemetry.trace import set_tracer_provider, get_tracer_provider
 
 # Global file handle for logging, to be closed on exit.
 LOG_FILE_HANDLE: IO[str] | None = None
@@ -134,6 +139,11 @@ def main():
                 print(f"Error details: {e}")
 
     finally:
+        # Shut down the tracer provider to flush all spans before closing the file.
+        tracer_provider = get_tracer_provider()
+        if hasattr(tracer_provider, "shutdown"):
+            tracer_provider.shutdown()
+
         if LOG_FILE_HANDLE:
             LOG_FILE_HANDLE.close()
             print("\nLog file closed.")

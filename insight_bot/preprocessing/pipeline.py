@@ -55,13 +55,14 @@ def create_metadata(
         demographic_cols: A list of columns to be treated as demographic data.
     """
     if demographic_cols is None:
-        demographic_cols = ["Age", "Gender", "Country"]
+        demographic_cols = ["Age_Group", "Gender", "Country_Group"]
 
     df = pd.read_csv(csv_path)
     output_dir.mkdir(parents=True, exist_ok=True)
     metadata: Dict[str, Any] = {
-        "survey_name": None, # get the survey name from the csv file name
-        "date_conducted": None, # get the date conducted from the timestamp column
+        "survey_name": csv_path.stem,
+        "link_to_survey": f"raw_surveys/{csv_path.name}",
+        "date_conducted": pd.to_datetime(df['Timestamp']).min().strftime('%Y-%m-%d') if 'Timestamp' in df.columns else None,
         "survey_summary": description,
         "column_mapping": {col: col for col in df.columns},
         "data_types": {col: infer_data_type(df[col]) for col in df.columns},
@@ -70,12 +71,7 @@ def create_metadata(
 
     for col in demographic_cols:
         if col in df.columns:
-            if col == "Age":
-                series_to_profile = pd.to_numeric(df[col], errors="coerce").apply(
-                    bucket_age
-                )
-            else:
-                series_to_profile = df[col]
+            series_to_profile = df[col]
 
             counts = series_to_profile.value_counts()
             percentages = series_to_profile.value_counts(normalize=True)
@@ -109,5 +105,5 @@ if __name__ == "__main__":
         csv_path=raw_data_path,
         description=survey_description,
         output_dir=processed_data_path,
-        demographic_cols=["Age", "Gender", "Country"],
+        demographic_cols=["Age_Group", "Gender", "Country_Group"],
     )

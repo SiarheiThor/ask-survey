@@ -13,7 +13,7 @@ def get_demographics_profile(ctx: RunContext[InsightAgentDeps], survey_name: str
     if not ctx.deps.active_survey:
         return "Error: No active survey has been selected. Please use the `survey_finder` and `set_active_survey` tools first."
 
-    survey_metadata = ctx.deps._get_survey_metadata()
+    survey_metadata = ctx.deps._get_survey_metadata().get(survey_name, {})
     demographics_profile = survey_metadata.get("demographics_profile", {})
     return demographics_profile
 
