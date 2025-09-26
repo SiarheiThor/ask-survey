@@ -1,0 +1,23 @@
+# TODO: Core Agent Development (POC Focus)
+
+This plan focuses on the immediate next steps for developing the core agent functionality for the terminal-based Proof of Concept.
+
+## Medium Priority: Agent Intelligence & Context
+
+- [ ] **Refine Intent Classification:**
+    - [ ] Improve the agent's main system prompt to be more effective at classifying user intent.
+    - [ ] The goal is to make the agent better at choosing between the "top-down" approach (`vector_search`) and the "bottom-up" approach (`data_query`).
+
+- [ ] **Context Management:**
+    - [ ] Implement a basic context compression strategy for the conversation history to manage token limits in longer conversations.
+    - [ ] Improve how the agent uses conversation history to understand and answer follow-up questions.
+
+- [ ] **Enhance `analysis_planner` Tool:**
+    - [ ] Refine the `analysis_planner` tool and the agent's logic for using it.
+    - [ ] The agent should be able to use this tool to break down complex, multi-step questions into a coherent plan.
+
+## Low Priority: Advanced Logic & Debugging
+
+- [ ] **Structured Logging:**
+    - [ ] Enhance the `opentelemetry` logging to specifically trace the agent's decision-making process (e.g., which tool was chosen and why).
+    - [ ] This will be crucial for debugging and improving the agent's performance.

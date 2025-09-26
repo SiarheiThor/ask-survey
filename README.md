@@ -1,0 +1,2 @@
+TODO 
+optimize the dynamic system promtp to avoid repetition. maybe an idea is to generate the cached knowledge base that contains clean user / service interaction and treat that as context through context manager. 
