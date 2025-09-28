@@ -7,7 +7,7 @@ if __name__ == "__main__":
     print("--- Starting segmentation analysis script ---")
     project_root = Path(__file__).parent.parent.parent
     output_path = project_root / "data" / "processed" / "segmentation_analysis.json"
-    survey_name = "Mental Health in Tech"
+    survey_name = "Mental_Health_Tech"  # Updated to match the metadata filename format
 
     deps = SegmentationAgentDeps()
     

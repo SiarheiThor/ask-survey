@@ -86,7 +86,9 @@ This summary covers the key concepts of the `pydantic-ai` library to guide devel
 
 ### 1. Agents
 
-An `Agent` is the core component that orchestrates interactions with an LLM.
+An `Agent` is the core component that orchestrates interactions with an LLM. Agents are containers for instructions, function tools, structured output types, dependency types, LLM models, and model settings. They are designed for reuse, similar to FastAPI apps, and are instantiated once and reused throughout the application.
+
+In typing terms, agents are generic in their dependency and output types, e.g., `Agent[Foobar, list[str]]` for dependencies of type `Foobar` and outputs of type `list[str]`.
 
 **Creation:**
 
@@ -96,65 +98,108 @@ from pydantic_ai import Agent
 # Basic agent
 agent = Agent('openai:gpt-4o')
 
-# Agent with dependencies and a structured output
+# Agent with dependencies, structured output, and settings
 agent = Agent(
     'openai:gpt-4o',
     deps_type=MyDependencies,
-    output_type=MyOutputModel
+    output_type=MyOutputModel,
+    instructions="Use the customer's name while replying.",
+    model_settings=ModelSettings(temperature=0.5)
 )
 ```
 
--   The first argument is the LLM to use (e.g., `'openai:gpt-4o'`).
--   `deps_type`: A class (often a `dataclass`) that defines dependencies the agent's tools can access.
--   `output_type`: A `pydantic.BaseModel` that defines the structure of the final output from the agent. The agent will use reflection to ensure the LLM's output conforms to this model.
+- The first argument is the LLM to use (e.g., `'openai:gpt-4o'`).
+- `deps_type`: A class (often a `dataclass`) defining dependencies accessible to tools and instructions.
+- `output_type`: A `pydantic.BaseModel` defining the structured output; the agent ensures LLM output conforms to this.
+- `instructions`: Static instructions for the LLM.
+- `model_settings`: Default model settings like temperature, max_tokens.
 
-**Execution:**
+**Running Agents:**
 
--   `agent.run_sync(...)` for synchronous execution.
--   `await agent.run(...)` for asynchronous execution.
+Agents can be run in four ways:
+
+- `agent.run(user_prompt, ...)`: Async method returning a `RunResult`.
+- `agent.run_sync(user_prompt, ...)`: Synchronous version.
+- `agent.run_stream(user_prompt, ...)`: Async context manager for streaming final output.
+- `agent.iter(user_prompt, ...)`: Context manager for iterating over the agent's graph nodes.
+
+All methods accept parameters like `deps`, `message_history`, `model_settings`, `usage_limits`.
+
+**Streaming and Events:**
+
+- `run_stream()` streams final output but stops on first matching `output_type`.
+- `run()` with `event_stream_handler` streams all events, including tool calls.
+- `iter()` provides node-by-node iteration for deep control, allowing streaming of events and output.
 
 ### 2. Tools
 
-Tools are functions that the agent can call to interact with the outside world (e.g., databases, APIs).
+Function tools allow models to perform actions and retrieve information to generate responses. They augment the model's capabilities, similar to the "R" in RAG (Retrieval-Augmented Generation), but are more general-purpose than vector search.
 
-**Definition and Registration:**
+Tools are defined as Python functions. They can return any JSON-serializable data, including multi-modal content.
 
-Tools are defined as regular Python functions. There are two primary ways to register them with an agent:
+**Registration Methods:**
 
-1.  **Decorator (`@agent.tool`):** This is the method used in this project. The tool is decorated directly with the agent instance it belongs to. This is convenient but creates a tight coupling, making mocking in tests more complex.
+1. **@agent.tool decorator**: For tools needing agent context (RunContext). Default method.
 
-    ```python
-    @agent.tool
-    def my_tool(arg1: str) -> str:
-        """Tool description for the LLM."""
-        return "result"
-    ```
+   ```python
+   @agent.tool
+   def my_tool(ctx: RunContext[Deps], arg1: str) -> str:
+       """Tool description."""
+       return "result"
+   ```
 
-2.  **Agent Constructor (`tools` argument):** Tools can be passed as a list of functions to the `Agent` constructor. This is a more flexible approach that decouples the tool from the agent instance, making testing and reuse easier.
+2. **@agent.tool_plain decorator**: For tools without context access.
 
-    ```python
-    def my_tool(arg1: str) -> str:
-        """Tool description."""
-        return "result"
+   ```python
+   @agent.tool_plain
+   def roll_dice() -> str:
+       """Roll a six-sided die."""
+       return str(random.randint(1, 6))
+   ```
 
-    agent = Agent('openai:gpt-4o', tools=[my_tool])
-    ```
+3. **tools argument**: Pass functions or Tool instances to Agent constructor for reuse and fine control.
 
--   The function's docstring is used as the description for the LLM.
--   Type hints are used to generate the tool's schema for the LLM.
--   The `Agent` object does **not** have a public `function_tools` attribute to access the list of registered tools directly.
+   ```python
+   agent = Agent('openai:gpt-4o', tools=[my_tool, Tool(roll_dice, takes_ctx=False)])
+   ```
+
+4. **toolsets**: Manage collections of tools (e.g., from MCP servers) via toolsets argument.
+
+**Tool Schema:**
+
+- Generated from function signatures and type hints.
+- Docstrings provide descriptions; supports google, numpy, sphinx styles (auto-detected or set via docstring_format).
+- Parameter descriptions extracted from docstrings; enforce with require_parameter_descriptions=True.
+- Single parameter tools (e.g., Pydantic models) get simplified schemas.
+
+Example schema:
+
+```python
+@agent.tool_plain
+def foobar(a: int, b: str) -> str:
+    """Get foobar.
+
+    Args:
+        a: Description of a
+        b: Description of b
+    """
+    return f"{a} {b}"
+```
+
+Results in JSON schema with descriptions.
+
+- Tools can be async.
+- Retries set per tool: `@agent.tool(retries=N)`.
+- No public attribute to access registered tools directly.
 
 ### 3. Dependency Injection
 
-Dependency injection provides a way to pass data, connections, or other objects to tools and dynamic instruction prompts.
+Dependencies pass data/objects to tools and instructions via `RunContext`.
 
 **Defining Dependencies:**
 
-Create a class (usually a `dataclass`) to hold the dependencies.
-
 ```python
 from dataclasses import dataclass
-from my_database import DatabaseConnection
 
 @dataclass
 class MyDependencies:
@@ -162,51 +207,61 @@ class MyDependencies:
     db: DatabaseConnection
 ```
 
-**Accessing Dependencies in Tools:**
-
-Dependencies are accessed through the `RunContext` object, which is automatically passed as the first argument to any tool or dynamic instruction function.
+**Accessing in Tools/Instructions:**
 
 ```python
-from pydantic_ai import RunContext
-
 @agent.tool
-async def get_customer_balance(ctx: RunContext[MyDependencies]) -> float:
-    """Returns the customer's current account balance."""
-    balance = await ctx.deps.db.get_balance(ctx.deps.customer_id)
-    return balance
+async def get_balance(ctx: RunContext[MyDependencies]) -> float:
+    return await ctx.deps.db.get_balance(ctx.deps.customer_id)
 ```
 
--   The `RunContext` must be type-hinted with the dependency class (e.g., `RunContext[MyDependencies]`).
--   Dependencies are accessed via `ctx.deps`.
+- `RunContext[DepsType]` type-hints the dependency class.
+- Access via `ctx.deps`.
 
-### 4. Context Injection (Dynamic Instructions)
+### 4. Instructions and System Prompts
 
-You can dynamically add instructions to the system prompt based on the current state or dependencies. This is useful for providing context-specific information to the LLM.
+Instructions and system prompts provide context to the LLM.
 
-**Definition:**
+- **Instructions**: Use `@agent.instructions` or `instructions` parameter. Only current agent's instructions are included; previous messages' instructions are ignored. Recommended for most cases.
 
-Use the `@agent.instructions` decorator on a function. This function receives the `RunContext` and should return a string to be added to the prompt.
+- **System Prompts**: Use `@agent.system_prompt` or `system_prompt` parameter. Retained in message history for subsequent runs. Use when preserving prompts across conversations.
+
+Both support static strings and dynamic functions returning strings based on `RunContext`.
 
 ```python
 @agent.instructions
-async def add_customer_name_to_prompt(ctx: RunContext[MyDependencies]) -> str:
-    customer_name = await ctx.deps.db.get_customer_name(id=ctx.deps.customer_id)
-    return f"The customer's name is {customer_name}."
+async def add_context(ctx: RunContext[Deps]) -> str:
+    return f"User: {ctx.deps.user_name}"
 ```
-
-This mechanism allows the agent to have the most relevant information for the current task, such as the active survey's column mappings in this project.
 
 ### 5. RunContext
 
-The `RunContext` is a crucial object that holds the state for a single agent run. It is passed to tools and instruction functions.
+`RunContext` holds state for a run, passed to tools and instructions. For testing: `RunContext(deps=deps, model=Mock(), usage=Mock())`.
 
-When creating a `RunContext` for testing purposes, you need to provide the `deps`, `model` and `usage` arguments.
+### 6. Reflection and Self-Correction
+
+Agents handle validation errors and retries:
+
+- Raise `ModelRetry` in tools/outputs to request retries.
+- Default retries: 1; configurable per agent/tool.
+- Access retry count via `ctx.retry`.
+
+### 7. Model Errors
+
+Unexpected model behavior raises `UnexpectedModelBehavior`. Use `capture_run_messages()` to access exchanged messages for debugging.
+
+### 8. Additional Configuration
+
+**Usage Limits:** Limit tokens, requests, tool calls with `UsageLimits`.
 
 ```python
-from unittest.mock import MagicMock
-from pydantic_ai import RunContext
-
-# In a test
-deps = MyDependencies(...)
-ctx = RunContext(deps=deps, model=MagicMock(), usage=MagicMock())
+agent.run_sync(prompt, usage_limits=UsageLimits(request_limit=5, tool_calls_limit=10))
 ```
+
+**Model Settings:** Fine-tune requests with `ModelSettings` (temperature, max_tokens, etc.). Set at model, agent, or run level; run-level overrides.
+
+**Conversations:** Use `message_history=result.new_messages()` for multi-run conversations.
+
+### 9. Type Safety
+
+Pydantic AI is type-safe by design. Agents are generic in deps and output types. Use type checkers like mypy for validation.

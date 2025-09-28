@@ -21,3 +21,4 @@ This plan focuses on the immediate next steps for developing the core agent func
 - [ ] **Structured Logging:**
     - [ ] Enhance the `opentelemetry` logging to specifically trace the agent's decision-making process (e.g., which tool was chosen and why).
     - [ ] This will be crucial for debugging and improving the agent's performance.
+    

@@ -14,117 +14,128 @@ def convert_tuple_keys_to_string(d):
         return d
     return {str(k): convert_tuple_keys_to_string(v) for k, v in d.items()}
 
-def calculate_contingency_statistics(contingency_table):
+def calculate_contingency_statistics(contingency_table, column_mapping, seg_cols, content_col):
     """
-    Calculate comprehensive statistics for a contingency table including:
-    - Raw counts
-    - Row percentages (within each segment)
-    - Column percentages (within each outcome)
-    - Total percentages
-    - Expected frequencies
-    - Standardized residuals
+    Calculate simplified statistics for contingency table with structured output.
+    Returns counts and relative percentages in question/answer/freq format.
     """
     # Convert to numpy array for calculations
     observed = contingency_table.values
     total_n = observed.sum()
     
-    # Calculate percentages
-    row_percentages = (observed / observed.sum(axis=1, keepdims=True) * 100).round(2)
-    col_percentages = (observed / observed.sum(axis=0, keepdims=True) * 100).round(2)
-    total_percentages = (observed / total_n * 100).round(2)
+    # Calculate relative percentages (within each segment)
+    relative_percentages = (observed / observed.sum(axis=1, keepdims=True) * 100).round(2)
     
-    # Calculate expected frequencies and standardized residuals
-    chi2, p_value, dof, expected = chi2_contingency(observed)
-    
-    # Standardized residuals (z-scores)
-    standardized_residuals = ((observed - expected) / np.sqrt(expected * (1 - observed.sum(axis=1, keepdims=True) / total_n) * (1 - observed.sum(axis=0, keepdims=True) / total_n))).round(2)
-    
-    # Convert back to dictionary format matching original structure
-    def array_to_dict_structure(array, contingency_table):
-        result = {}
-        for i, col_name in enumerate(contingency_table.columns):
-            result[col_name] = {}
-            for j, row_name in enumerate(contingency_table.index):
-                result[col_name][row_name] = array[j, i]
+    # Create structured format with question/answer/freq
+    def create_structured_format(array, contingency_table, column_mapping, seg_cols, content_col, is_percentage=False):
+        result = []
+        
+        # Get question texts
+        content_question = column_mapping.get(content_col, content_col)
+        
+        for i, row_index in enumerate(contingency_table.index):
+            # Handle both single and double segmentation
+            if isinstance(row_index, tuple):
+                # Double segmentation: (seg1_value, seg2_value)
+                seg1_val, seg2_val = row_index
+                seg1_question = column_mapping.get(seg_cols[0], seg_cols[0])
+                seg2_question = column_mapping.get(seg_cols[1], seg_cols[1])
+                segment_description = f"{seg1_question}: {seg1_val} & {seg2_question}: {seg2_val}"
+            else:
+                # Single segmentation
+                seg_question = column_mapping.get(seg_cols[0], seg_cols[0])
+                segment_description = f"{seg_question}: {row_index}"
+            
+            for j, col_name in enumerate(contingency_table.columns):
+                entry = {
+                    "question": content_question,
+                    "answer": str(col_name),
+                    "segment": segment_description,
+                    "freq" if not is_percentage else "percentage": float(array[i, j])
+                }
+                result.append(entry)
+        
         return result
     
     return {
-        "counts": contingency_table.to_dict(),
-        "row_percentages": array_to_dict_structure(row_percentages, contingency_table),
-        "column_percentages": array_to_dict_structure(col_percentages, contingency_table),
-        "total_percentages": array_to_dict_structure(total_percentages, contingency_table),
-        "expected_frequencies": array_to_dict_structure(expected.round(2), contingency_table),
-        "standardized_residuals": array_to_dict_structure(standardized_residuals, contingency_table),
+        "counts": create_structured_format(observed, contingency_table, column_mapping, seg_cols, content_col),
+        "relative_percentages": create_structured_format(relative_percentages, contingency_table, column_mapping, seg_cols, content_col, is_percentage=True),
         "total_sample_size": int(total_n)
     }
 
 def validate_statistical_requirements(contingency_table, min_expected_freq=5, min_cell_count=5):
     """
-    Validate if the contingency table meets statistical requirements for chi-square test.
-    
-    Returns:
-    - is_valid: bool indicating if requirements are met
-    - warnings: list of warning messages
-    - recommendations: list of recommended actions
+    Simplified validation for statistical requirements.
+    Returns key warnings and identifies problematic cells in structured format.
     """
     warnings = []
-    recommendations = []
     
     # Check expected frequencies
     chi2, p_value, dof, expected = chi2_contingency(contingency_table.values)
-    
-    # Rule 1: No more than 20% of expected frequencies should be < 5
-    low_expected = (expected < min_expected_freq).sum()
-    total_cells = expected.size
-    pct_low_expected = (low_expected / total_cells) * 100
-    
-    if pct_low_expected > 20:
-        # Identify which cells have low expected frequencies
-        low_freq_cells = []
-        for i, row_name in enumerate(contingency_table.index):
-            for j, col_name in enumerate(contingency_table.columns):
-                if expected[i, j] < min_expected_freq:
-                    low_freq_cells.append(f"{row_name}-{col_name} (expected: {expected[i, j]:.2f})")
-        
-        warnings.append(f"{pct_low_expected:.1f}% of cells have expected frequency < {min_expected_freq}. "
-                       f"Low frequency cells: {'; '.join(low_freq_cells)}")
-    
-    # Rule 2: No expected frequency should be < 1
-    if (expected < 1).any():
-        # Identify cells with expected frequency < 1
-        very_low_freq_cells = []
-        for i, row_name in enumerate(contingency_table.index):
-            for j, col_name in enumerate(contingency_table.columns):
-                if expected[i, j] < 1:
-                    very_low_freq_cells.append(f"{row_name}-{col_name} (expected: {expected[i, j]:.2f})")
-        
-        warnings.append(f"Cells with expected frequency < 1: {'; '.join(very_low_freq_cells)}")
-    
-    # Rule 3: Check for very small observed counts
     observed = contingency_table.values
-    if (observed < min_cell_count).any():
-        small_count_cells = []
-        for i, row_name in enumerate(contingency_table.index):
-            for j, col_name in enumerate(contingency_table.columns):
-                if observed[i, j] < min_cell_count:
-                    small_count_cells.append(f"{row_name}-{col_name} (count: {observed[i, j]})")
-        
-        warnings.append(f"Cells with observed count < {min_cell_count}: {'; '.join(small_count_cells)}")
     
-    # Rule 4: Check overall sample size
+    # Identify cells with low expected frequencies
+    low_expected_cells = []
+    for i, row_name in enumerate(contingency_table.index):
+        for j, col_name in enumerate(contingency_table.columns):
+            if expected[i, j] < min_expected_freq:
+                cell_info = {
+                    "segment": str(row_name) if not isinstance(row_name, tuple) else f"{row_name[0]}_{row_name[1]}",
+                    "answer": str(col_name),
+                    "expected_frequency": round(expected[i, j], 2),
+                    "observed_count": int(observed[i, j])
+                }
+                low_expected_cells.append(cell_info)
+    
+    # Identify cells with very low expected frequencies (< 1)
+    very_low_expected_cells = []
+    for i, row_name in enumerate(contingency_table.index):
+        for j, col_name in enumerate(contingency_table.columns):
+            if expected[i, j] < 1:
+                cell_info = {
+                    "segment": str(row_name) if not isinstance(row_name, tuple) else f"{row_name[0]}_{row_name[1]}",
+                    "answer": str(col_name),
+                    "expected_frequency": round(expected[i, j], 2),
+                    "observed_count": int(observed[i, j])
+                }
+                very_low_expected_cells.append(cell_info)
+    
+    # Identify cells with small observed counts
+    small_count_cells = []
+    for i, row_name in enumerate(contingency_table.index):
+        for j, col_name in enumerate(contingency_table.columns):
+            if observed[i, j] < min_cell_count:
+                cell_info = {
+                    "segment": str(row_name) if not isinstance(row_name, tuple) else f"{row_name[0]}_{row_name[1]}",
+                    "answer": str(col_name),
+                    "observed_count": int(observed[i, j])
+                }
+                small_count_cells.append(cell_info)
+    
+    # Create warnings
+    if low_expected_cells:
+        pct_low_expected = (len(low_expected_cells) / expected.size) * 100
+        warnings.append(f"{pct_low_expected:.1f}% of cells have expected frequency < {min_expected_freq}")
+    
+    if very_low_expected_cells:
+        warnings.append(f"{len(very_low_expected_cells)} cells have expected frequency < 1")
+    
+    if small_count_cells:
+        warnings.append(f"{len(small_count_cells)} cells have observed count < {min_cell_count}")
+    
     total_n = observed.sum()
     if total_n < 20:
-        warnings.append(f"Small overall sample size (n={total_n})")
-    
-    is_valid = len(warnings) == 0
+        warnings.append(f"Small sample size (n={total_n})")
     
     return {
-        "is_valid": is_valid,
+        "is_statistically_reliable": len(warnings) == 0,
         "warnings": warnings,
-        "recommendations": recommendations,
-        "total_sample_size": int(total_n),
-        "cells_with_low_expected": int(low_expected),
-        "percent_cells_low_expected": round(pct_low_expected, 1)
+        "problematic_cells": {
+            "low_expected_frequency": low_expected_cells,
+            "very_low_expected_frequency": very_low_expected_cells,
+            "low_observed_count": small_count_cells
+        },
+        "total_sample_size": int(total_n)
     }
 
 def interpret_association_strength(chi2, dof, n):
@@ -163,7 +174,7 @@ def run_segmentation_analysis(
     Performs single and double segmentation analysis on survey data and saves the results to a file.
     
     If segmentation_columns and content_columns are not provided, they will be classified using the classifier agent.
-    Includes comprehensive statistical validation and multiple percentage calculations.
+    Results are stored in structured format with question/answer/freq entries.
     """
     print("--- Starting segmentation analysis tool ---")
     ctx.deps.active_survey = survey_name
@@ -209,8 +220,10 @@ def run_segmentation_analysis(
                 contingency, min_expected_freq, min_cell_count
             )
             
-            # Calculate comprehensive statistics
-            contingency_stats = calculate_contingency_statistics(contingency)
+            # Calculate structured statistics
+            contingency_stats = calculate_contingency_statistics(
+                contingency, column_mapping, [seg], content
+            )
             
             # Calculate effect size
             effect_size = interpret_association_strength(chi2, dof, contingency_stats["total_sample_size"])
@@ -264,17 +277,16 @@ def run_segmentation_analysis(
                 contingency, min_expected_freq, min_cell_count
             )
             
-            # Calculate comprehensive statistics
-            contingency_stats = calculate_contingency_statistics(contingency)
+            # Calculate structured statistics
+            contingency_stats = calculate_contingency_statistics(
+                contingency, column_mapping, [seg1, seg2], content
+            )
             
             # Calculate effect size
             effect_size = interpret_association_strength(chi2, dof, contingency_stats["total_sample_size"])
 
             if p < 0.05:
                 print(f"  -> Found significant result (p={p:.4f}, Cramér's V={effect_size['cramers_v']:.3f}). Adding to report.")
-                
-                # Convert tuple keys to strings for JSON serialization
-                contingency_stats_clean = convert_tuple_keys_to_string(contingency_stats)
 
                 analysis_result = {
                     "summary_key": summary_key,
@@ -287,7 +299,7 @@ def run_segmentation_analysis(
                     },
                     "effect_size": effect_size,
                     "interpretation": f"There is a significant association between {seg1}, {seg2}, and {content}. {effect_size['interpretation']}",
-                    "contingency_analysis": contingency_stats_clean,
+                    "contingency_analysis": contingency_stats,
                     "statistical_validation": validation
                 }
                 

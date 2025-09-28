@@ -12,6 +12,7 @@ from insight_bot.tools import (
     survey_finder,
     analysis_planner,
     vector_search,
+    web_search,
 )
 from pydantic_ai import Agent, UnexpectedModelBehavior
 from pydantic_ai.messages import ModelMessage, ModelMessagesTypeAdapter
@@ -85,12 +86,29 @@ def main():
         # Setup logging first. You can disable console or file logging here.
         setup_logging(log_to_file=True, log_to_console=False)
 
-        print("\nWelcome to InsightBot. How can I help you analyze survey data today?")
+        # Initialize the agent dependencies
+        deps = InsightAgentDeps()
+
+        # Welcome message
+        print("\nWelcome to InsightBot.")
+        
+        # Fetch and display available surveys
+        try:
+            all_metadata = deps._get_survey_metadata()
+            if all_metadata:
+                print("I have access to the following surveys:")
+                for name, meta in all_metadata.items():
+                    summary = meta.get('survey_summary', 'No description available.')
+                    print(f"- **{name}**: {summary.strip()}")
+            else:
+                print("I don't have access to any surveys at the moment.")
+        except Exception as e:
+            print(f"Could not load survey information: {e}")
+
+        print("\nHow can I help you analyze the survey data today?")
         print("Type 'exit' to end the conversation.")
         print("Type '/new' to start a new conversation (and clear history).")
 
-        # Initialize the agent dependencies
-        deps = InsightAgentDeps()
         message_history: list[ModelMessage] = []
         current_history_file = generate_history_filename()
 
@@ -101,6 +119,8 @@ def main():
         _ = survey_finder
         _ = data_query
         _ = analysis_planner
+        _ = vector_search
+        _ = web_search
 
         # Simple conversation loop
         while True:

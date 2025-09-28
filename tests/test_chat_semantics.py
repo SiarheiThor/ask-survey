@@ -12,11 +12,11 @@ def test_chat_semantic_flow():
     and ensures the application exits gracefully.
     """
     questions = [
-        "do you have data on Mental Health in tech?",
         "Give me a summary about demographics of the Mental Health Tech survey.",
         "Get me insights about the main differences between man and women regarding mental health help avialability through employer.",
+        "Check if the previous insights align with research available online.",
         "Give me overview of number of man and woman by country",
-        "what was the conversation about so far?"
+        "What was the conversation about so far?"
     ]
 
     command = ["uv", "run", "python", "main.py"]

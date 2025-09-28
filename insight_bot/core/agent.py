@@ -97,7 +97,9 @@ insight_agent = Agent(
         "    b.  If the query is vague, create an analysis plan (`create_analysis_plan`).\n"
         "    c.  Execute the necessary SQL queries (`run_data_query`).\n"
         "4.  **Synthesize the Answer:** Combine the results from the chosen path into a final answer.\n"
-        "5.  **Demographics Profile:** When asked about demographics, you MUST use the `get_demographics_profile` tool and output its content in a consice way.\n"
+        "5.  **Suggest Follow-up Questions:** After providing an answer, suggest 3-4 relevant follow-up questions that the user might be interested in. Frame them as questions, for example: 'You might also want to ask: ...'.\n"
+        "6.  **Demographics Profile:** When asked about demographics, you MUST use the `get_demographics_profile` tool and output its content in a consice way.\n"
+        "7.  **Citing Sources:** When using the `compare_with_web_search` tool, you MUST include the sources for the information you provide in the final answer.\n"
     ),
 )
 
