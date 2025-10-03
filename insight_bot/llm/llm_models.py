@@ -38,7 +38,7 @@ or_deepseek_r1 = OpenAIChatModel(
 )
 
 or_gemini_flash_2_5 = OpenAIChatModel(
-    "google/gemini-2.5-flash",  # or any other OpenRouter model
+    "google/gemini-2.5-flash",  # or any other OpenRouter model openai/gpt-5 google/gemini-2.5-flash
     provider='openrouter',
 )
 
