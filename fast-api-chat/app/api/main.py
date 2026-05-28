@@ -3,12 +3,13 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.responses import HTMLResponse
 import json
 import sys
-import os
 from pathlib import Path
 from typing import List
 
-# Add the parent directory to the path to import from the main project
-sys.path.append(str(Path(__file__).parent.parent))
+# Add the repo root to the path so running this file directly can import `insight_bot`.
+project_root = Path(__file__).resolve().parents[3]
+if str(project_root) not in sys.path:
+    sys.path.insert(0, str(project_root))
 
 from insight_bot.core.agent import InsightAgentDeps
 from insight_bot.tools import (
